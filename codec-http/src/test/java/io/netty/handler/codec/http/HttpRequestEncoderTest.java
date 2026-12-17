@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  */
@@ -132,6 +133,25 @@ public class HttpRequestEncoderTest {
             String req = buffer.toString(Charset.forName("US-ASCII"));
             assertEquals("GET /?url=http://example.com HTTP/1.1\r\n", req);
             buffer.release();
+        }
+    }
+
+    private static final String SMUGGLING_URI = "/ HTTP/1.1\r\nHost: localhost\r\n\r\n" +
+            "GET /admin HTTP/1.1\r\nHost: localhost\r\n\r\n";
+
+    @Test
+    public void testConstructorMustNotAllowRequestSmuggling() {
+        try {
+            new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, SMUGGLING_URI);
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+        try {
+            new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, SMUGGLING_URI);
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
         }
     }
 

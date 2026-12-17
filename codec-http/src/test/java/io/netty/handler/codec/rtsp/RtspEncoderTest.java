@@ -15,6 +15,8 @@
  */
 package io.netty.handler.codec.rtsp;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
@@ -28,7 +30,6 @@ import io.netty.handler.codec.http.HttpResponse;
 import io.netty.util.CharsetUtil;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Test cases for RTSP encoder.
@@ -169,5 +170,20 @@ public class RtspEncoderTest {
         String actual = buf.toString(CharsetUtil.UTF_8);
         buf.release();
         assertEquals(expected, actual);
+    }
+
+    /**
+     * Test that a request can not be constructed with a URI that injects an additional RTSP request.
+     */
+    @Test
+    public void testConstructorMustNotAllowRequestInjection() {
+        try {
+            new DefaultFullHttpRequest(RtspVersions.RTSP_1_0, RtspMethods.OPTIONS,
+                    "rtsp://172.10.20.30:554/stream RTSP/1.0\r\ncseq: 1\r\n\r\n" +
+                    "TEARDOWN rtsp://172.10.20.30:554/stream RTSP/1.0\r\ncseq: 2\r\n\r\n");
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
     }
 }

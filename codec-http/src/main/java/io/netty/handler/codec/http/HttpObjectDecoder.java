@@ -411,6 +411,7 @@ public abstract class HttpObjectDecoder extends ByteToMessageDecoder {
             if (line == null) {
                 return;
             }
+            checkChunkExtensions(line);
             int chunkSize = getChunkSize(line.toString());
             this.chunkSize = chunkSize;
             if (chunkSize == 0) {
@@ -637,6 +638,26 @@ public abstract class HttpObjectDecoder extends ByteToMessageDecoder {
         HttpMessage ret = message;
         message = null;
         return ret;
+    }
+
+    private static void checkChunkExtensions(AppendableCharSequence line) {
+        final int length = line.length();
+        int extensionsStart = -1;
+        for (int i = 0; i < length; i++) {
+            if (line.charAtUnsafe(i) == ';') {
+                extensionsStart = i;
+                break;
+            }
+        }
+        if (extensionsStart == -1) {
+            return;
+        }
+        HttpChunkLineValidatingByteProcessor processor = new HttpChunkLineValidatingByteProcessor();
+        for (int i = 0; i < length; i++) {
+            // The line parser stores each byte as (char) (b & 0xFF), so this round-trips the original byte.
+            processor.process((byte) line.charAtUnsafe(i));
+        }
+        processor.finish();
     }
 
     private HttpContent invalidChunk(ByteBuf in, Exception cause) {

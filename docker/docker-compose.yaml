@@ -16,6 +16,8 @@ services:
       - GPG_PASSPHRASE
       - GPG_PRIVATE_KEY
       - MAVEN_OPTS
+      - TEST_FILTER
+      - CI
     volumes:
       - ~/.ssh:/root/.ssh
       - ~/.gnupg:/root/.gnupg
@@ -29,7 +31,60 @@ services:
 
   build:
     <<: *common
-    command: /bin/bash -cl "./mvnw -B -ntp clean install -Dio.netty.testsuite.badHost=netty.io -Dtcnative.classifier=linux-x86_64-fedora"
+    # host networking exposes an IPv6 + multicast capable interface to the multicast IPv6 tests
+    network_mode: host
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl transport-native-unix-common,transport-native-epoll,handler -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true install -pl common,buffer,resolver,transport,codec,transport-native-unix-common,codec-http,transport-sctp,transport-udt,transport-native-unix-common-tests,transport-native-epoll,testsuite-shading -Dio.netty.testsuite.badHost=netty.io -Dtcnative.classifier=linux-x86_64-fedora $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-handler-boringssl:
+    <<: *common
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl handler -am -DskipTests=true -Dxml.skip=true &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true -Pboringssl install -pl handler -Dio.netty.testsuite.badHost=netty.io -Dxml.skip=true $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-codecs:
+    <<: *common
+    # host networking exposes an IPv6 + multicast capable interface to the multicast IPv6 tests
+    network_mode: host
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl codec-dns,codec-haproxy,codec-http2,codec-memcache,codec-mqtt,codec-redis,codec-smtp,codec-socks,codec-stomp,codec-xml,resolver-dns,handler-proxy -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true -Pboringssl install -pl codec-dns,codec-haproxy,codec-http2,codec-memcache,codec-mqtt,codec-redis,codec-smtp,codec-socks,codec-stomp,codec-xml,resolver-dns,handler-proxy -Dio.netty.testsuite.badHost=netty.io $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-testsuites-extra:
+    <<: *common
+    # host networking exposes an IPv6 + multicast capable interface to the multicast IPv6 tests
+    network_mode: host
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl testsuite-native,testsuite-http2,testsuite-autobahn,testsuite-osgi,transport-blockhound-tests -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true -Pboringssl install -pl testsuite-native,testsuite-http2,testsuite-autobahn,testsuite-osgi,transport-blockhound-tests -Dio.netty.testsuite.badHost=netty.io $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-codec-http:
+    <<: *common
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl codec-http -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true install -pl codec-http -Dio.netty.testsuite.badHost=netty.io -Dtcnative.classifier=linux-x86_64-fedora $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-codec-http-leak:
+    <<: *common
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl codec-http -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true -Pleak install -pl codec-http -Dio.netty.testsuite.badHost=netty.io -Dtcnative.classifier=linux-x86_64-fedora $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
+
+  build-testsuite:
+    <<: *common
+    # host networking exposes an IPv6 + multicast capable interface to the multicast IPv6 tests
+    network_mode: host
+    command: '/bin/bash -cl "
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean install -pl testsuite -am -DskipTests=true -Dtcnative.classifier=linux-x86_64-fedora &&
+      ./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true test -pl testsuite -Dio.netty.testsuite.badHost=netty.io -Dtcnative.classifier=linux-x86_64-fedora $${TEST_FILTER:+-Dtest=$$TEST_FILTER -Dsurefire.failIfNoSpecifiedTests=false}
+    "'
 
   deploy:
     <<: *common
@@ -43,7 +98,7 @@ services:
       - ~/.m2:/root/.m2
       - ~/local-staging:/root/local-staging
       - ..:/code
-    command: /bin/bash -cl "./mvnw -B -ntp clean package org.sonatype.plugins:nexus-staging-maven-plugin:deploy -DaltStagingDirectory=/root/local-staging -DskipRemoteStaging=true -DskipTests=true"
+    command: /bin/bash -cl "./mvnw -B -ntp -Dcheckstyle.skip=true -Danimal.sniffer.skip=true -Drevapi.skip=true -Djapicmp.skip=true -Dforbiddenapis.skip=true clean package deploy:deploy -DaltDeploymentRepository=local-staging::default::file:///root/local-staging -DskipTests=true"
 
   stage-release:
     <<: *common

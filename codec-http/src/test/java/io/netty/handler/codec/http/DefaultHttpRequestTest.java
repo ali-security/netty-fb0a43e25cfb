@@ -25,6 +25,7 @@ import java.util.Collection;
 import static io.netty.handler.codec.http.HttpHeadersTestUtils.of;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -176,9 +177,50 @@ public class DefaultHttpRequestTest {
     }
 
     @Test
+    public void setUriMustRejectIllegalUrisByDefault() {
+        for (String uri : invalidUris()) {
+            DefaultHttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+            try {
+                request.setUri(uri);
+                fail("Expected IllegalArgumentException for URI: " + uri);
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+            // The rejected URI must not be stored.
+            assertEquals("/", request.uri());
+        }
+    }
+
+    @Test
+    public void fullRequestSetUriMustRejectIllegalUrisByDefault() {
+        for (String uri : invalidUris()) {
+            DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+            try {
+                request.setUri(uri);
+                fail("Expected IllegalArgumentException for URI: " + uri);
+            } catch (IllegalArgumentException expected) {
+                // expected
+            } finally {
+                request.release();
+            }
+            // The rejected URI must not be stored.
+            assertEquals("/", request.uri());
+        }
+    }
+
+    @Test
     public void constructorMustAcceptValidUris() {
         for (String uri : validUris()) {
             assertEquals(uri, new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, uri).uri());
+        }
+    }
+
+    @Test
+    public void setUriMustAcceptValidUris() {
+        for (String uri : validUris()) {
+            DefaultHttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+            assertSame(request, request.setUri(uri));
+            assertEquals(uri, request.uri());
         }
     }
 
@@ -195,11 +237,38 @@ public class DefaultHttpRequestTest {
     }
 
     @Test
+    public void setMethodMustRejectIllegalHttpMethodByDefault() {
+        for (String method : invalidMethods()) {
+            DefaultHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+            try {
+                request.setMethod(customMethod(method));
+                fail("Expected IllegalArgumentException for method: " + method);
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+            // The rejected method must not be stored.
+            assertSame(HttpMethod.GET, request.method());
+        }
+    }
+
+    @Test
     public void constructorMustAcceptAllHttpMethods() {
         for (String method : validMethods()) {
             new DefaultHttpRequest(HttpVersion.HTTP_1_0, customMethod(method), "/");
 
             new DefaultHttpRequest(HttpVersion.HTTP_1_0, new HttpMethod(method), "/");
+        }
+    }
+
+    @Test
+    public void setMethodMustAcceptAllHttpMethods() {
+        for (String method : validMethods()) {
+            DefaultHttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+
+            request.setMethod(customMethod(method));
+
+            request.setMethod(new HttpMethod(method));
+            assertEquals(method, request.method().name());
         }
     }
 

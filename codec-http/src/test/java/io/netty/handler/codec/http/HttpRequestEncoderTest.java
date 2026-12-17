@@ -19,6 +19,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderResult;
+import io.netty.util.AsciiString;
 import io.netty.util.CharsetUtil;
 import io.netty.util.IllegalReferenceCountException;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -153,6 +155,61 @@ public class HttpRequestEncoderTest {
         } catch (IllegalArgumentException expected) {
             // expected
         }
+    }
+
+    @Test
+    public void testSetUriMustNotAllowRequestSmuggling() {
+        assertSetUriMustNotAllowRequestSmuggling(
+                new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"));
+        assertSetUriMustNotAllowRequestSmuggling(
+                new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"));
+    }
+
+    private static void assertSetUriMustNotAllowRequestSmuggling(HttpRequest request) {
+        try {
+            request.setUri(SMUGGLING_URI);
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+        // The rejected URI must not be stored, so the encoded request line stays intact.
+        assertEquals("/", request.uri());
+        assertEquals("GET / HTTP/1.1\r\n\r\n", encodeRequest(request));
+    }
+
+    @Test
+    public void testSetMethodMustNotAllowRequestSmuggling() {
+        HttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+        try {
+            request.setMethod(new HttpMethod("GET") {
+                @Override
+                public AsciiString asciiName() {
+                    return new AsciiString("GET /admin HTTP/1.1\r\nHost: localhost\r\n\r\nGET");
+                }
+            });
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+        // The rejected method must not be stored, so the encoded request line stays intact.
+        assertSame(HttpMethod.GET, request.method());
+        assertEquals("GET / HTTP/1.1\r\n\r\n", encodeRequest(request));
+    }
+
+    private static String encodeRequest(HttpRequest request) {
+        EmbeddedChannel channel = new EmbeddedChannel(new HttpRequestEncoder());
+        assertTrue(channel.writeOutbound(request));
+        StringBuilder encodedRequest = new StringBuilder();
+        for (;;) {
+            ByteBuf encoded = channel.readOutbound();
+            if (encoded == null) {
+                break;
+            }
+            encodedRequest.append(encoded.toString(CharsetUtil.US_ASCII));
+            encoded.release();
+        }
+        channel.finishAndReleaseAll();
+        return encodedRequest.toString();
     }
 
     @Test

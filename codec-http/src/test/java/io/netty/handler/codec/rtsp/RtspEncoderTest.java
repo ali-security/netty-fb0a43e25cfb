@@ -173,6 +173,34 @@ public class RtspEncoderTest {
     }
 
     /**
+     * Test that a URI set after construction can not inject an additional RTSP request.
+     */
+    @Test
+    public void testSetUriMustNotAllowRequestInjection() {
+        HttpRequest request = new DefaultHttpRequest(RtspVersions.RTSP_1_0,
+                RtspMethods.OPTIONS, "rtsp://172.10.20.30:554/stream");
+        try {
+            request.setUri("rtsp://172.10.20.30:554/stream RTSP/1.0\r\ncseq: 1\r\n\r\n" +
+                    "TEARDOWN rtsp://172.10.20.30:554/stream RTSP/1.0\r\ncseq: 2\r\n\r\n");
+            fail();
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+        // The rejected URI must not be stored, so the encoded request line stays intact.
+        assertEquals("rtsp://172.10.20.30:554/stream", request.uri());
+        request.headers().add(RtspHeaderNames.CSEQ, "1");
+
+        EmbeddedChannel ch = new EmbeddedChannel(new RtspEncoder());
+        ch.writeOutbound(request);
+
+        ByteBuf buf = ch.readOutbound();
+        String actual = buf.toString(CharsetUtil.UTF_8);
+        buf.release();
+        assertEquals("OPTIONS rtsp://172.10.20.30:554/stream RTSP/1.0\r\ncseq: 1\r\n\r\n", actual);
+        ch.finishAndReleaseAll();
+    }
+
+    /**
      * Test that a request can not be constructed with a URI that injects an additional RTSP request.
      */
     @Test

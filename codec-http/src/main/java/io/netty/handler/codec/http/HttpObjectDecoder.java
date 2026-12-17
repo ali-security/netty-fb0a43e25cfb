@@ -1084,7 +1084,7 @@ public abstract class HttpObjectDecoder extends ByteToMessageDecoder {
         private final AppendableCharSequence seq;
         private final int maxLength;
         int size;
-        private Runnable strictCRLFCheck;
+        Runnable strictCRLFCheck;
 
         HeaderParser(AppendableCharSequence seq, int maxLength) {
             this.seq = seq;
@@ -1165,10 +1165,21 @@ public abstract class HttpObjectDecoder extends ByteToMessageDecoder {
         public boolean process(byte value) throws Exception {
             if (currentState == State.SKIP_CONTROL_CHARS) {
                 char c = (char) (value & 0xFF);
-                if (Character.isISOControl(c) || Character.isWhitespace(c)) {
+                if (strictCRLFCheck != null) {
+                    // See https://datatracker.ietf.org/doc/html/rfc9112#section-2.2-6
+                    // Only empty lines (CR LF) may precede the initial line when strict line parsing is enabled.
+                    if (c == HttpConstants.CR || c == HttpConstants.LF) {
+                        increaseCount();
+                        return true;
+                    }
+                    if (Character.isISOControl(c)) {
+                        strictCRLFCheck.run();
+                    }
+                } else if (Character.isISOControl(c) || Character.isWhitespace(c)) {
                     increaseCount();
                     return true;
                 }
+                // from now on we don't care about control chars
                 currentState = State.READ_INITIAL;
             }
             return super.process(value);

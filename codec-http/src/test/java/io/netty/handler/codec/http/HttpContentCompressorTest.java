@@ -32,6 +32,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.channel.local.LocalAddress;
 import io.netty.channel.local.LocalChannel;
 import io.netty.channel.local.LocalServerChannel;
+import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.DecoderResult;
 import io.netty.handler.codec.EncoderException;
 import io.netty.handler.codec.compression.ZlibWrapper;
@@ -41,10 +42,9 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-
-import org.junit.jupiter.api.Test;
-
 import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.Test;
 
 import static io.netty.handler.codec.http.HttpHeadersTestUtils.of;
 import static org.hamcrest.CoreMatchers.instanceOf;
@@ -57,6 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -757,6 +758,55 @@ public class HttpContentCompressorTest {
 
         assertThat(ch.readOutbound(), is(nullValue()));
         assertTrue(ch.finishAndReleaseAll());
+    }
+
+    @Test
+    public void testPipelinedRequestsAreBoundedByDefaultMaxPipelineDepth() {
+        final EmbeddedChannel ch = new EmbeddedChannel(new HttpContentCompressor());
+        for (int i = 0; i < HttpContentEncoder.DEFAULT_MAX_PIPELINE_DEPTH; i++) {
+            assertTrue(ch.writeInbound(newRequest()));
+        }
+
+        assertThrows(DecoderException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                ch.writeInbound(newRequest());
+            }
+        });
+
+        ch.finishAndReleaseAll();
+    }
+
+    @Test
+    public void testMaxPipelineDepthIsConfigurable() {
+        final EmbeddedChannel ch = new EmbeddedChannel(new HttpContentCompressor(6, 15, 8, 0, 2));
+        assertTrue(ch.writeInbound(newRequest()));
+        assertTrue(ch.writeInbound(newRequest()));
+
+        assertThrows(DecoderException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                ch.writeInbound(newRequest());
+            }
+        });
+
+        ch.finishAndReleaseAll();
+    }
+
+    @Test
+    public void testMaxPipelineDepthIsConfigurableWithCompressionOptions() {
+        final EmbeddedChannel ch = new EmbeddedChannel(new HttpContentCompressor(0, 2));
+        assertTrue(ch.writeInbound(newRequest()));
+        assertTrue(ch.writeInbound(newRequest()));
+
+        assertThrows(DecoderException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                ch.writeInbound(newRequest());
+            }
+        });
+
+        ch.finishAndReleaseAll();
     }
 
     private static FullHttpRequest newRequest() {

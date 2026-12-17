@@ -19,6 +19,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufInputStream;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.http.HttpConstants;
 import io.netty.util.CharsetUtil;
 import io.netty.util.internal.PlatformDependent;
 
@@ -292,6 +293,32 @@ public class DiskFileUploadTest {
             }
         } finally {
             f1.delete();
+        }
+    }
+
+    @Test
+    public void filenameCannotContainIllegalCharacters() {
+        byte[] illegalChars = {
+                0x00,
+                HttpConstants.CR,
+                HttpConstants.LF,
+                0x19,
+                HttpConstants.DEL,
+                HttpConstants.DOUBLE_QUOTE,
+                HttpConstants.BACKSLASH};
+        for (byte illegal : illegalChars) {
+            assertIllegalFilename(((char) illegal) + "f");
+            assertIllegalFilename("f" + ((char) illegal) + "f");
+            assertIllegalFilename("f" + ((char) illegal));
+        }
+    }
+
+    private static void assertIllegalFilename(String filename) {
+        try {
+            new DiskFileUpload("f", filename, "plain/text", null, null, 0);
+            fail("Expected IllegalArgumentException for filename: " + filename);
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("Illegal filename character"), e.getMessage());
         }
     }
 }

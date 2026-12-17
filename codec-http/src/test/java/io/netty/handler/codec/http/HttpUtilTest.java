@@ -54,9 +54,61 @@ public class HttpUtilTest {
                 "HTTP/ 1.1",
                 "HTTP/\r0.9",
                 "HTTP/\n1.1",
+                "/a\tHTTP/1.0",
+                "/admin\u0000/public",
+                "/a\u000Bb",
+                "/a\fb",
+                "/a\u001Bb",
+                "/a\u007Fb",
         };
         for (String token : tokens) {
             assertFalse(HttpUtil.isEncodingSafeStartLineToken(token), token);
+        }
+    }
+
+    @Test
+    public void requestLineTokenValidationMustRejectAllControlCharactersSpaceAndDel() {
+        for (char c = 0; c <= 0x20; c++) {
+            assertFalse(HttpUtil.isEncodingSafeStartLineToken("/a" + c + "b"), "0x" + Integer.toHexString(c));
+        }
+        assertFalse(HttpUtil.isEncodingSafeStartLineToken("/a\u007Fb"));
+    }
+
+    @Test
+    public void defaultHttpRequestMustRejectControlCharactersInUri() {
+        String[] ctls = { "\t", "\u0000", "\u000B", "\f", "\u001B", "\u007F" };
+        for (String ctl : ctls) {
+            try {
+                new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/a" + ctl + "HTTP/1.0");
+                fail("DefaultHttpRequest accepted 0x" + Integer.toHexString(ctl.charAt(0)));
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+            try {
+                new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/a" + ctl + "HTTP/1.0");
+                fail("DefaultFullHttpRequest accepted 0x" + Integer.toHexString(ctl.charAt(0)));
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    public void requestLineTokenValidationMustAcceptValidTokens() throws Exception {
+        String[] tokens = {
+                "GET",
+                "JSON",
+                "M-SEARCH",
+                "/path?q=`value`",
+                "http://localhost/path?query=value",
+                "*",
+                "HTTP/1.1",
+                "/path/to/resource?q=1&r=2",
+                "http://localhost/\u00e9",
+                "",
+        };
+        for (String token : tokens) {
+            assertTrue(HttpUtil.isEncodingSafeStartLineToken(token), token);
         }
     }
 
